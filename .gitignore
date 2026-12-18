@@ -1,0 +1,22 @@
+# Ignore everything at root by default
+*
+
+# Allow root gitignore and README
+!.gitignore
+!README.md
+
+# Allow backend/ and frontend/
+!backend/
+!backend/**
+!frontend/
+!frontend/**
+
+# Ignore Python, Node, and environment artifacts inside backend/ and frontend/
+**/.venv/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/node_modules/
+**/dist/
+**/.env
+**/.env.*
