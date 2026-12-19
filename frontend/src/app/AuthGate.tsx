@@ -28,6 +28,54 @@ const COGNITO_ERROR_MESSAGES: Record<string, string> = {
   TooManyRequestsException: 'Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.',
 };
 
+interface PasswordRule {
+  id: string;
+  label: string;
+  test: (value: string) => boolean;
+}
+
+const PASSWORD_RULES: PasswordRule[] = [
+  {
+    id: 'number',
+    label: 'Ít nhất 1 chữ số (0-9)',
+    test: (v) => /\d/.test(v),
+  },
+  {
+    id: 'special',
+    label: 'Ít nhất 1 ký tự đặc biệt (!@#$%...)',
+    test: (v) => /[^A-Za-z0-9]/.test(v),
+  },
+  {
+    id: 'upper',
+    label: 'Ít nhất 1 chữ cái in hoa (A-Z)',
+    test: (v) => /[A-Z]/.test(v),
+  },
+  {
+    id: 'lower',
+    label: 'Ít nhất 1 chữ cái thường (a-z)',
+    test: (v) => /[a-z]/.test(v),
+  },
+];
+
+function PasswordRequirements({ value }: { value: string }) {
+  return (
+    <ul className={styles.passwordRules} aria-label="Yêu cầu mật khẩu">
+      {PASSWORD_RULES.map((rule) => {
+        const passed = rule.test(value);
+        return (
+          <li
+            key={rule.id}
+            className={`${styles.ruleItem} ${passed ? styles.rulePassed : ''}`}
+          >
+            <span aria-hidden="true">{passed ? '✓' : '•'}</span>
+            <span>{rule.label}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function formatAuthError(err: unknown): string {
   if (err instanceof Error) {
     return COGNITO_ERROR_MESSAGES[err.name] ?? err.message;
@@ -252,6 +300,7 @@ export function AuthGate() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
+              <PasswordRequirements value={password} />
             </label>
             <label className={styles.field}>
               <span className={styles.label}>Nhập lại mật khẩu</span>
@@ -344,6 +393,7 @@ export function AuthGate() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                   />
+                  <PasswordRequirements value={password} />
                 </label>
               </>
             )}

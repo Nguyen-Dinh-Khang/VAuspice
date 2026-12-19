@@ -136,3 +136,28 @@
     text-decoration: underline;
   }
 }
+
+.passwordRules {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid $color-border;
+  border-radius: 8px;
+  background: $color-bg;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+}
+
+.ruleItem {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: $color-muted;
+}
+
+.rulePassed {
+  color: #15803d;
+  font-weight: 500;
+}
