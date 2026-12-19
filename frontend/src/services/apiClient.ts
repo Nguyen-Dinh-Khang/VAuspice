@@ -6,6 +6,28 @@
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
+/** Lỗi HTTP chuẩn hóa từ API Gateway kèm status code. */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+type UnauthorizedHandler = () => void;
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+/**
+ * Đăng ký callback xử lý khi API trả về 401 (phiên hết hạn hoặc JWT không hợp lệ).
+ * @param handler Hàm callback sẽ được gọi khi gặp HTTP 401
+ */
+export function registerUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  unauthorizedHandler = handler;
+}
+
 /**
  * Gửi request JSON tới API Gateway kèm Bearer JWT token.
  */
@@ -29,8 +51,14 @@ export async function apiRequest<T>(
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      unauthorizedHandler?.();
+    }
     const errBody = await response.json().catch(() => ({}));
-    throw new Error(errBody?.error?.message ?? `HTTP ${response.status}`);
+    throw new ApiError(
+      errBody?.error?.message ?? `HTTP ${response.status}`,
+      response.status
+    );
   }
 
   return response.json() as Promise<T>;

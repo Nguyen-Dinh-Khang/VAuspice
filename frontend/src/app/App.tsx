@@ -1,6 +1,6 @@
 /**
  * File: App.tsx
- * Công dụng: App Shell chính chứa thanh điều hướng 4 Tab và Banner cảnh báo toàn cục.
+ * Công dụng: App Shell chính chứa AuthGuard (Cognito), thanh điều hướng 4 Tab và Banner cảnh báo toàn cục.
  * Phạm vi sử dụng: Root component của ứng dụng Web (AWS Amplify Hosting).
  */
 
@@ -9,15 +9,18 @@ import { AgentChatPage } from '../features/agent-chat/AgentChatPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { HistoryPage } from '../features/history/HistoryPage';
 import { IngestPage } from '../features/ingest/IngestPage';
-import { initialGlobalState } from '../store/globalState';
+import { AuthProvider, useAuth } from '../store/AuthContext';
+import { GlobalStateProvider, useGlobalState } from '../store/GlobalStateContext';
+import { AuthGate } from './AuthGate';
 import styles from './App.module.scss';
 
 type ActiveTab = 'dashboard' | 'ingest' | 'agent' | 'history';
 
-/** Khung ứng dụng chính điều hướng giữa 4 giao diện độc lập. */
-export function App() {
+/** Khung ứng dụng chính sau khi đã xác thực Cognito. */
+function AuthenticatedShell() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
-  const [globalState] = useState(initialGlobalState);
+  const { globalState } = useGlobalState();
+  const { userEmail, logout } = useAuth();
 
   return (
     <div className={styles.shell}>
@@ -53,6 +56,16 @@ export function App() {
             4. Lịch sử &amp; Đối soát
           </button>
         </nav>
+        <div className={styles.userBar}>
+          {userEmail && <span className={styles.userEmail}>{userEmail}</span>}
+          <button
+            type="button"
+            className={styles.logoutBtn}
+            onClick={() => void logout()}
+          >
+            Đăng xuất
+          </button>
+        </div>
       </header>
 
       {globalState.alertStatus.is_over_budget && globalState.alertStatus.message && (
@@ -68,5 +81,37 @@ export function App() {
         {activeTab === 'history' && <HistoryPage />}
       </main>
     </div>
+  );
+}
+
+/** Cổng kiểm tra phiên đăng nhập trước khi vào App Shell. */
+function AuthGuard() {
+  const { isAuthLoading, isAuthenticated } = useAuth();
+
+  if (isAuthLoading) {
+    return (
+      <div className={styles.loadingScreen} role="status">
+        Đang kiểm tra phiên đăng nhập...
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <AuthGate />;
+  }
+
+  return (
+    <GlobalStateProvider>
+      <AuthenticatedShell />
+    </GlobalStateProvider>
+  );
+}
+
+/** Root component bọc AuthProvider toàn cục. */
+export function App() {
+  return (
+    <AuthProvider>
+      <AuthGuard />
+    </AuthProvider>
   );
 }
