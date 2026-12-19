@@ -2,6 +2,15 @@
  * File: IngestPage.tsx
  * Công dụng: Giao diện 2 - Nhập chi tiêu đa phương thức (Text / Audio / Image), công tắc Auto-Save & Preview.
  * Phạm vi sử dụng: Phân hệ features/ingest/ (độc lập, không import chéo UI 1/3).
+ *
+ * === HƯỚNG DẪN LẤY DỮ LIỆU CHUNG (xem chi tiết tại features/README.md) ===
+ * - Auth / JWT: `import { useAuth } from '../../store/AuthContext';` -> `{ idToken, userEmail, refreshSession }`
+ * - Global State: `import { useGlobalState } from '../../store/GlobalStateContext';`
+ *   -> Đọc/ghi `globalState.autoSave` qua `setAutoSave(...)`.
+ *   -> Sau khi lưu giao dịch thành công, gọi `triggerRefresh()` và `setAlertStatus(...)` (nếu có cảnh báo từ BE).
+ * - Gọi API: Tạo `services/ingestService.ts` dùng `apiRequest(path, options, idToken ?? undefined)`.
+ *   -> Lưu ý upload S3: `PUT` thẳng lên Presigned URL với `Content-Type`, KHÔNG gắn header `Authorization`.
+ * - Types chung: `../../shared/types/finance`.
  */
 
 import styles from './IngestPage.module.scss';
