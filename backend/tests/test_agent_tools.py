@@ -33,6 +33,15 @@ class TestToolRegistryAndSchema:
             assert tool.description.strip(), f"Tool {tool.name} thiếu description!"
             assert tool.schema.get("type") == "object"
 
+    def test_tool_annotations_defaults_on_registry(self) -> None:
+        for tool_name in EXPECTED_TOOLS:
+            tool = ToolRegistry.get(tool_name)
+            assert tool is not None
+            assert tool.read_only is True
+            assert tool.destructive is False
+            assert tool.idempotent is True
+            assert tool.open_world is False
+
 
 class TestAnalyticsToolsExecution:
     """Kiểm thử các tool trong analytics_tools.py chỉ gọi qua core.analytics_service."""

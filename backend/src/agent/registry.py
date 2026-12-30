@@ -24,6 +24,10 @@ class ToolDefinition:
     tier: int
     module: str
     handler: Callable[..., Any]
+    read_only: bool = True
+    destructive: bool = False
+    idempotent: bool = True
+    open_world: bool = False
 
 
 class ToolRegistry:
@@ -52,6 +56,10 @@ def register_tool(
     description: str,
     schema: dict[str, Any],
     tier: int = 1,
+    read_only: bool = True,
+    destructive: bool = False,
+    idempotent: bool = True,
+    open_world: bool = False,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Decorator gắn lên hàm nghiệp vụ để tự động đăng ký làm Agent Tool.
 
@@ -60,6 +68,10 @@ def register_tool(
         description: Mô tả ngôn ngữ tự nhiên (dùng để embed lên S3 Vectors).
         schema: JSON Schema cho tham số đầu vào.
         tier: Tầng phân cấp (1..4).
+        read_only: Chỉ đọc dữ liệu, không thay đổi trạng thái.
+        destructive: Có khả năng xóa/ghi đè dữ liệu (cần xác nhận user).
+        idempotent: Gọi lặp lại an toàn (cho phép retry khi lỗi tạm thời).
+        open_world: Có gọi ra hệ thống ngoài/Internet hay không.
     """
 
     def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
@@ -71,6 +83,10 @@ def register_tool(
                 tier=tier,
                 module=func.__module__,
                 handler=func,
+                read_only=read_only,
+                destructive=destructive,
+                idempotent=idempotent,
+                open_world=open_world,
             )
         )
         return func
