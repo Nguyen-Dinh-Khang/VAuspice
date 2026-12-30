@@ -24,12 +24,69 @@ HƯỚNG DẪN & QUY TẮC BẮT BUỘC (DÀNH CHO NGƯỜI 5 & AI ASSISTANT Đ�
 ================================================================================
 """
 
+import json
+import time
+import uuid
 from typing import Any
 
 import agent.tools  # noqa: F401 - Kích hoạt auto-discovery toàn bộ tool
 from agent.registry import ToolRegistry
 from ai import agent_brain
 from handlers.response import error, extract_user_id, logger, ok, parse_json_body
+
+
+def _get_trace_id(context: Any) -> str:
+    """Lấy aws_request_id từ Lambda context hoặc sinh UUID dự phòng khi chạy local/test."""
+    request_id = getattr(context, "aws_request_id", None)
+    if request_id and str(request_id).strip():
+        return str(request_id).strip()
+    return str(uuid.uuid4())
+
+
+def _log_agent_event(
+    *,
+    trace_id: str,
+    user_id: str,
+    route_key: str,
+    http_status: int,
+    started_at: float,
+    error_code: str | None = None,
+    executed_tools: list[str] | None = None,
+    step_count: int = 0,
+    blocks_count: int = 0,
+    message_len: int = 0,
+    input_tokens: int = 0,
+    output_tokens: int = 0,
+) -> None:
+    """Ghi 1 dòng structured JSON log phục vụ CloudWatch Logs Insights.
+
+    Không ghi nội dung thô `message`/`reply` để tránh lộ dữ liệu tài chính nhạy cảm (PII).
+    """
+    latency_ms = round((time.perf_counter() - started_at) * 1000, 2)
+    payload = {
+        "event": "agent_chat",
+        "trace_id": trace_id,
+        "user_id": user_id,
+        "route_key": route_key,
+        "status": "ok" if http_status < 400 else "error",
+        "http_status": http_status,
+        "error_code": error_code,
+        "executed_tools": executed_tools if executed_tools is not None else [],
+        "step_count": step_count,
+        "blocks_count": blocks_count,
+        "message_len": message_len,
+        "latency_ms": latency_ms,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "total_tokens": input_tokens + output_tokens,
+    }
+    serialized = json.dumps(payload, ensure_ascii=False)
+    if http_status >= 500:
+        logger.error(serialized)
+    elif http_status >= 400:
+        logger.warning(serialized)
+    else:
+        logger.info(serialized)
 
 
 def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
@@ -41,19 +98,45 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     Returns:
         HTTP response dict chứa reply, blocks[], executed_tools[] và alert.
     """
+    # Dùng perf_counter (monotonic clock) để latency_ms không bị lệch khi server đồng bộ giờ NTP.
+    started_at = time.perf_counter()
+    trace_id = _get_trace_id(context)
     route_key = event.get("routeKey", "")
+    user_id = extract_user_id(event)
+
     if route_key != "POST /api/agent/chat":
+        _log_agent_event(
+            trace_id=trace_id,
+            user_id=user_id,
+            route_key=route_key,
+            http_status=404,
+            started_at=started_at,
+            error_code="NOT_FOUND",
+        )
         return error("NOT_FOUND", f"Unsupported route: {route_key}", 404)
 
-    user_id = extract_user_id(event)
-    logger.info("agent_handler route=%s user=%s", route_key, user_id)
     try:
         body = parse_json_body(event, allow_empty=True)
     except ValueError as exc:
+        _log_agent_event(
+            trace_id=trace_id,
+            user_id=user_id,
+            route_key=route_key,
+            http_status=400,
+            started_at=started_at,
+            error_code="VALIDATION_ERROR",
+        )
         return error("VALIDATION_ERROR", str(exc), 400)
 
     if "message" not in body:
         registered_count = len(ToolRegistry.list_tools())
+        _log_agent_event(
+            trace_id=trace_id,
+            user_id=user_id,
+            route_key=route_key,
+            http_status=200,
+            started_at=started_at,
+        )
         return ok({
             "user_id": user_id,
             "reply": f"Agent đã sẵn sàng với {registered_count} tool đã đăng ký.",
@@ -63,21 +146,64 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         })
 
     message = str(body.get("message") or "").strip()
+    message_len = len(message)
     if not message:
+        _log_agent_event(
+            trace_id=trace_id,
+            user_id=user_id,
+            route_key=route_key,
+            http_status=400,
+            started_at=started_at,
+            error_code="VALIDATION_ERROR",
+            message_len=message_len,
+        )
         return error("VALIDATION_ERROR", "message must not be empty", 400)
 
     try:
         ai_result = agent_brain.ask_agent(message)
     except ValueError as exc:
+        _log_agent_event(
+            trace_id=trace_id,
+            user_id=user_id,
+            route_key=route_key,
+            http_status=400,
+            started_at=started_at,
+            error_code="VALIDATION_ERROR",
+            step_count=1,
+            message_len=message_len,
+        )
         return error("VALIDATION_ERROR", str(exc), 400)
-    except RuntimeError as exc:
-        logger.error("agent_brain failed user=%s error=%s", user_id, exc)
+    except RuntimeError:
+        _log_agent_event(
+            trace_id=trace_id,
+            user_id=user_id,
+            route_key=route_key,
+            http_status=502,
+            started_at=started_at,
+            error_code="AI_SERVICE_ERROR",
+            step_count=1,
+            message_len=message_len,
+        )
         return error("AI_SERVICE_ERROR", "AI service is temporarily unavailable.", 502)
 
+    usage = ai_result.get("usage") or {}
+    blocks = ai_result["blocks"]
+    _log_agent_event(
+        trace_id=trace_id,
+        user_id=user_id,
+        route_key=route_key,
+        http_status=200,
+        started_at=started_at,
+        step_count=1,
+        blocks_count=len(blocks),
+        message_len=message_len,
+        input_tokens=int(usage.get("input_tokens", 0)),
+        output_tokens=int(usage.get("output_tokens", 0)),
+    )
     return ok({
         "user_id": user_id,
         "reply": ai_result["reply"],
-        "blocks": ai_result["blocks"],
+        "blocks": blocks,
         "executed_tools": [],
         "alert": {"is_over_budget": False, "message": None},
     })
