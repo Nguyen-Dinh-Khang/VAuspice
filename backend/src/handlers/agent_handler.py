@@ -185,6 +185,19 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
             message_len=message_len,
         )
         return error("AI_SERVICE_ERROR", "AI service is temporarily unavailable.", 502)
+    except Exception:
+        # Chốt chặn cuối cùng: không để lộ stack trace ra response khi gặp lỗi ngoài dự kiến.
+        _log_agent_event(
+            trace_id=trace_id,
+            user_id=user_id,
+            route_key=route_key,
+            http_status=500,
+            started_at=started_at,
+            error_code="INTERNAL_ERROR",
+            step_count=1,
+            message_len=message_len,
+        )
+        return error("INTERNAL_ERROR", "An unexpected error occurred.", 500)
 
     usage = ai_result.get("usage") or {}
     blocks = ai_result["blocks"]

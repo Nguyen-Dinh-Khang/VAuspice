@@ -220,3 +220,28 @@ def test_agent_handler_does_not_log_sensitive_message_or_reply(
     raw_logs = "\n".join(record.getMessage() for record in caplog.records)
     assert secret_message not in raw_logs
     assert secret_reply not in raw_logs
+
+
+def test_agent_handler_logs_unexpected_error_500_without_stack_trace(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from agent import orchestrator
+
+    def _boom(user_id: str, message: str) -> dict[str, Any]:
+        raise KeyError("secret_internal_db_field")
+
+    monkeypatch.setattr(orchestrator, "run_agent", _boom)
+
+    with caplog.at_level(logging.INFO, logger="vauspice"):
+        resp = agent_handler.lambda_handler(_make_agent_event(body={"message": "Kiểm tra"}), None)
+
+    assert resp["statusCode"] == 500
+    body = json.loads(resp["body"])
+    assert body["error"]["code"] == "INTERNAL_ERROR"
+    assert "secret_internal_db_field" not in resp["body"]
+    logs = _extract_agent_logs(caplog)
+    assert len(logs) == 1
+    assert logs[0][0] == "ERROR"
+    assert logs[0][1]["http_status"] == 500
+    assert logs[0][1]["error_code"] == "INTERNAL_ERROR"
