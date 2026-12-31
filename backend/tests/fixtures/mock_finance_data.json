@@ -1,0 +1,87 @@
+{
+  "user_id": "local-demo-user",
+  "transactions": [
+    {
+      "tx_id": "tx-001",
+      "date": "2026-10-05",
+      "type": "income",
+      "category": "salary",
+      "amount": 15000000,
+      "tags": ["monthly"],
+      "note": "Lương tháng 10"
+    },
+    {
+      "tx_id": "tx-002",
+      "date": "2026-10-12",
+      "type": "expense",
+      "category": "food",
+      "amount": 2500000,
+      "tags": ["groceries", "dining"],
+      "note": "Ăn uống & đi chợ"
+    },
+    {
+      "tx_id": "tx-003",
+      "date": "2026-10-20",
+      "type": "expense",
+      "category": "transport",
+      "amount": 800000,
+      "tags": ["fuel"],
+      "note": null
+    },
+    {
+      "tx_id": "tx-004",
+      "date": "2026-11-05",
+      "type": "income",
+      "category": "salary",
+      "amount": 16000000,
+      "tags": ["monthly"],
+      "note": "Lương tháng 11"
+    },
+    {
+      "tx_id": "tx-005",
+      "date": "2026-11-10",
+      "type": "expense",
+      "category": "food",
+      "amount": 3200000,
+      "tags": ["coffee", "dining"],
+      "note": "Cà phê & ăn ngoài tăng"
+    },
+    {
+      "tx_id": "tx-006",
+      "date": "2026-11-18",
+      "type": "expense",
+      "category": "shopping",
+      "amount": 1800000,
+      "tags": ["clothes"],
+      "note": "Mua sắm cuối tháng"
+    },
+    {
+      "tx_id": "tx-007",
+      "date": "2026-11-25",
+      "type": "expense",
+      "category": "bills",
+      "amount": 1200000,
+      "tags": ["utilities"],
+      "note": "Tiền điện, nước, internet"
+    },
+    {
+      "tx_id": "tx-008",
+      "date": "2026-12-03",
+      "type": "expense",
+      "category": "food",
+      "amount": 450000,
+      "tags": ["dining"],
+      "note": null
+    }
+  ],
+  "months": {
+    "2026-10": { "total_income": 15000000, "total_expense": 3300000 },
+    "2026-11": { "total_income": 16000000, "total_expense": 6200000 },
+    "2026-12": { "total_income": 0, "total_expense": 450000 }
+  },
+  "savings": {
+    "balance": 12500000,
+    "goal": 30000000,
+    "currency": "VND"
+  }
+}
