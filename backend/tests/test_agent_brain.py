@@ -148,3 +148,86 @@ def test_agent_handler_bedrock_error_returns_502(monkeypatch: pytest.MonkeyPatch
     )
     assert resp["statusCode"] == 502
     assert json.loads(resp["body"])["error"]["code"] == "AI_SERVICE_ERROR"
+
+
+def test_build_tool_config_formats_bedrock_spec() -> None:
+    from agent.registry import ToolDefinition
+    from ai import agent_brain
+
+    tool = ToolDefinition(
+        name="compare_months",
+        description="So sánh 2 tháng",
+        schema={
+            "type": "object",
+            "properties": {"month_a": {"type": "string"}, "month_b": {"type": "string"}},
+            "required": ["month_a", "month_b"],
+        },
+        tier=2,
+        module="agent.tools.analytics_tools",
+        handler=lambda user_id, month_a, month_b: {},
+    )
+
+    config = agent_brain.build_tool_config([tool])
+
+    assert config == {
+        "tools": [
+            {
+                "toolSpec": {
+                    "name": "compare_months",
+                    "description": "So sánh 2 tháng",
+                    "inputSchema": {"json": tool.schema},
+                }
+            }
+        ]
+    }
+
+
+def test_build_tool_config_empty_returns_none() -> None:
+    from ai import agent_brain
+
+    assert agent_brain.build_tool_config([]) is None
+
+
+def test_converse_step_returns_tool_use_stop_reason(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ai import agent_brain
+
+    class _ToolUseClient:
+        def __init__(self) -> None:
+            self.last_kwargs: dict[str, Any] = {}
+
+        def converse(self, **kwargs: Any) -> dict[str, Any]:
+            self.last_kwargs = kwargs
+            return {
+                "stopReason": "tool_use",
+                "output": {
+                    "message": {
+                        "role": "assistant",
+                        "content": [
+                            {"text": "Để mình kiểm tra dữ liệu."},
+                            {
+                                "toolUse": {
+                                    "toolUseId": "tu-1",
+                                    "name": "get_savings_summary",
+                                    "input": {},
+                                }
+                            },
+                        ],
+                    }
+                },
+                "usage": {"inputTokens": 90, "outputTokens": 30},
+            }
+
+    fake_client = _ToolUseClient()
+    monkeypatch.setattr(agent_brain, "_get_bedrock_client", lambda: fake_client)
+
+    tool_config = {"tools": [{"toolSpec": {"name": "get_savings_summary", "description": "x", "inputSchema": {"json": {"type": "object", "properties": {}}}}}]}
+    result = agent_brain.converse_step(
+        messages=[{"role": "user", "content": [{"text": "Tôi tiết kiệm được bao nhiêu?"}]}],
+        tool_config=tool_config,
+    )
+
+    assert result["stop_reason"] == "tool_use"
+    assert result["usage"] == {"input_tokens": 90, "output_tokens": 30}
+    assert result["output_message"]["role"] == "assistant"
+    assert result["content_blocks"][1]["toolUse"]["name"] == "get_savings_summary"
+    assert fake_client.last_kwargs["toolConfig"] == tool_config
