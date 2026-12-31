@@ -66,15 +66,17 @@ def test_agent_handler_logs_structured_json_on_success(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    from ai import agent_brain
+    from agent import orchestrator
 
     monkeypatch.setattr(
-        agent_brain,
-        "ask_agent",
-        lambda _msg: {
+        orchestrator,
+        "run_agent",
+        lambda user_id, message: {
             "reply": "Bạn đã chi 2.000.000 VND.",
             "blocks": [{"type": "alert", "message": "Gần chạm ngân sách"}],
             "usage": {"input_tokens": 120, "output_tokens": 45},
+            "tools_used": ["summarize_by_category"],
+            "trace": {"steps": 2, "stop_reason": "end_turn"},
         },
     )
     fake_context = SimpleNamespace(aws_request_id="aws-req-xyz-123")
@@ -95,8 +97,8 @@ def test_agent_handler_logs_structured_json_on_success(
     assert payload["status"] == "ok"
     assert payload["http_status"] == 200
     assert payload["error_code"] is None
-    assert payload["executed_tools"] == []
-    assert payload["step_count"] == 1
+    assert payload["executed_tools"] == ["summarize_by_category"]
+    assert payload["step_count"] == 2
     assert payload["blocks_count"] == 1
     assert payload["message_len"] == len(message)
     assert payload["latency_ms"] >= 0
@@ -109,15 +111,17 @@ def test_agent_handler_generates_uuid_trace_id_when_context_missing(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    from ai import agent_brain
+    from agent import orchestrator
 
     monkeypatch.setattr(
-        agent_brain,
-        "ask_agent",
-        lambda _msg: {
+        orchestrator,
+        "run_agent",
+        lambda user_id, message: {
             "reply": "OK",
             "blocks": [],
             "usage": {"input_tokens": 10, "output_tokens": 5},
+            "tools_used": [],
+            "trace": {"steps": 1, "stop_reason": "end_turn"},
         },
     )
 
@@ -152,12 +156,12 @@ def test_agent_handler_logs_bedrock_error_502(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    from ai import agent_brain
+    from agent import orchestrator
 
-    def _boom(_msg: str) -> dict[str, Any]:
+    def _boom(user_id: str, message: str) -> dict[str, Any]:
         raise RuntimeError("Bedrock throttled")
 
-    monkeypatch.setattr(agent_brain, "ask_agent", _boom)
+    monkeypatch.setattr(orchestrator, "run_agent", _boom)
 
     with caplog.at_level(logging.INFO, logger="vauspice"):
         resp = agent_handler.lambda_handler(_make_agent_event(body={"message": "Kiểm tra"}), None)
@@ -193,17 +197,19 @@ def test_agent_handler_does_not_log_sensitive_message_or_reply(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    from ai import agent_brain
+    from agent import orchestrator
 
     secret_message = "Số tài khoản 99887766 lương 50 triệu"
     secret_reply = "Dữ liệu mật của bạn đã được xử lý 99887766"
     monkeypatch.setattr(
-        agent_brain,
-        "ask_agent",
-        lambda _msg: {
+        orchestrator,
+        "run_agent",
+        lambda user_id, message: {
             "reply": secret_reply,
             "blocks": [],
             "usage": {"input_tokens": 20, "output_tokens": 10},
+            "tools_used": [],
+            "trace": {"steps": 1, "stop_reason": "end_turn"},
         },
     )
 

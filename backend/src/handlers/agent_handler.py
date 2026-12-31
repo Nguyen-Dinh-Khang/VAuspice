@@ -30,8 +30,8 @@ import uuid
 from typing import Any
 
 import agent.tools  # noqa: F401 - Kích hoạt auto-discovery toàn bộ tool
+from agent import orchestrator
 from agent.registry import ToolRegistry
-from ai import agent_brain
 from handlers.response import error, extract_user_id, logger, ok, parse_json_body
 
 
@@ -160,7 +160,7 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         return error("VALIDATION_ERROR", "message must not be empty", 400)
 
     try:
-        ai_result = agent_brain.ask_agent(message)
+        ai_result = orchestrator.run_agent(user_id=user_id, message=message)
     except ValueError as exc:
         _log_agent_event(
             trace_id=trace_id,
@@ -188,13 +188,17 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
 
     usage = ai_result.get("usage") or {}
     blocks = ai_result["blocks"]
+    executed_tools = ai_result.get("tools_used") or []
+    trace = ai_result.get("trace") or {}
+    step_count = int(trace.get("steps", 1))
     _log_agent_event(
         trace_id=trace_id,
         user_id=user_id,
         route_key=route_key,
         http_status=200,
         started_at=started_at,
-        step_count=1,
+        executed_tools=executed_tools,
+        step_count=step_count,
         blocks_count=len(blocks),
         message_len=message_len,
         input_tokens=int(usage.get("input_tokens", 0)),
@@ -204,6 +208,6 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         "user_id": user_id,
         "reply": ai_result["reply"],
         "blocks": blocks,
-        "executed_tools": [],
+        "executed_tools": executed_tools,
         "alert": {"is_over_budget": False, "message": None},
     })

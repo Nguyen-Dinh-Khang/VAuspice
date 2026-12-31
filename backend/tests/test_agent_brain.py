@@ -101,15 +101,17 @@ def test_ask_agent_rejects_empty_message() -> None:
 
 
 def test_agent_handler_single_turn_success(monkeypatch: pytest.MonkeyPatch) -> None:
-    from ai import agent_brain
+    from agent import orchestrator
 
     monkeypatch.setattr(
-        agent_brain,
-        "ask_agent",
-        lambda msg: {
-            "reply": f"Đã nhận: {msg}",
+        orchestrator,
+        "run_agent",
+        lambda user_id, message: {
+            "reply": f"Đã nhận: {message}",
             "blocks": [{"type": "metric_cards", "items": [{"label": "Ngân sách", "value": 0, "unit": "VND"}]}],
             "usage": {"input_tokens": 10, "output_tokens": 5},
+            "tools_used": [],
+            "trace": {"steps": 1, "stop_reason": "end_turn"},
         },
     )
 
@@ -135,12 +137,12 @@ def test_agent_handler_empty_message_returns_400() -> None:
 
 
 def test_agent_handler_bedrock_error_returns_502(monkeypatch: pytest.MonkeyPatch) -> None:
-    from ai import agent_brain
+    from agent import orchestrator
 
-    def _boom(_msg: str) -> dict[str, Any]:
+    def _boom(user_id: str, message: str) -> dict[str, Any]:
         raise RuntimeError("Bedrock unavailable")
 
-    monkeypatch.setattr(agent_brain, "ask_agent", _boom)
+    monkeypatch.setattr(orchestrator, "run_agent", _boom)
 
     resp = agent_handler.lambda_handler(
         _make_agent_event(body={"message": "Xin chào"}),
